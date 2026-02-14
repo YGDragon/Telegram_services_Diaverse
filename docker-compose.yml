@@ -1,0 +1,44 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: diaverse
+      POSTGRES_PASSWORD: diaverse
+      POSTGRES_DB: diaverse
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  bots:
+    build:
+      context: .
+      dockerfile: services/bots/Dockerfile
+    environment:
+      # Copy values from .env into your shell or use env_file:
+      DATABASE_URL: postgresql://diaverse:diaverse@postgres:5432/diaverse
+      KB_SOURCE_PATH: /app/data/qa_kb.md
+      TELEGRAM_QA_BOT_TOKEN: ${TELEGRAM_QA_BOT_TOKEN:-}
+      TELEGRAM_SUPPORT_BOT_TOKEN: ${TELEGRAM_SUPPORT_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_CHAT_IDS: ${TELEGRAM_ALLOWED_CHAT_IDS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      - postgres
+
+  admin:
+    build:
+      context: .
+      dockerfile: services/admin/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://diaverse:diaverse@postgres:5432/diaverse
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-change-me}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+
+volumes:
+  pgdata:

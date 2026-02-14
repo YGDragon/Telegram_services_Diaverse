@@ -1,0 +1,12 @@
+# Telegram bots (polling)
+aiogram>=3.6,<4
+
+# Admin API
+fastapi>=0.110,<1
+uvicorn[standard]>=0.27,<1
+
+# Database
+psycopg[binary]>=3.1,<4
+
+# Optional local dev
+python-dotenv>=1,<2

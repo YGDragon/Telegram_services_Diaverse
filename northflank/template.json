@@ -1,0 +1,264 @@
+{
+  "apiVersion": "v1.2",
+  "name": "Diaverse MVP (bots + admin + postgres + cron)",
+  "description": "Free-tier friendly: 2 services (bots + admin), 1 Postgres addon, 1 CronJob (KB rebuild).",
+  "arguments": {
+    "REGION": "europe-west",
+    "REPO_URL": "https://github.com/your-org/your-repo",
+    "REPO_BRANCH": "main",
+    "VCS_PROVIDER": "github",
+    "TELEGRAM_QA_BOT_TOKEN": "",
+    "TELEGRAM_SUPPORT_BOT_TOKEN": "",
+    "ADMIN_API_KEY": ""
+  },
+  "options": {
+    "autorun": false,
+    "concurrencyPolicy": "allow",
+    "runOnUpdate": false
+  },
+  "spec": {
+    "kind": "Workflow",
+    "spec": {
+      "type": "sequential",
+      "steps": [
+        {
+          "kind": "Project",
+          "ref": "project",
+          "spec": {
+            "name": "Diaverse MVP",
+            "region": "${args.REGION}",
+            "networking": {
+              "allowedIngressProjects": []
+            }
+          }
+        },
+        {
+          "kind": "Workflow",
+          "spec": {
+            "type": "sequential",
+            "context": {
+              "projectId": "${refs.project.id}"
+            },
+            "steps": [
+              {
+                "kind": "Addon",
+                "ref": "postgres",
+                "spec": {
+                  "externalAccessEnabled": false,
+                  "type": "postgresql",
+                  "name": "Postgres",
+                  "version": "latest",
+                  "tlsEnabled": true,
+                  "billing": {
+                    "replicas": 1,
+                    "storage": 4096,
+                    "storageClass": "nvme",
+                    "deploymentPlan": "nf-compute-10"
+                  }
+                }
+              },
+              {
+                "kind": "CombinedService",
+                "ref": "bots",
+                "spec": {
+                  "deployment": {
+                    "instances": 1,
+                    "storage": {
+                      "ephemeralStorage": {
+                        "storageSize": 1024
+                      },
+                      "shmSize": 64
+                    },
+                    "docker": {
+                      "configType": "default"
+                    }
+                  },
+                  "runtimeEnvironment": {},
+                  "runtimeFiles": {},
+                  "buildArguments": {},
+                  "buildFiles": {},
+                  "billing": {
+                    "deploymentPlan": "nf-compute-10",
+                    "buildPlan": "nf-compute-200-8"
+                  },
+                  "name": "bots",
+                  "vcsData": {
+                    "projectType": "${args.VCS_PROVIDER}",
+                    "projectUrl": "${args.REPO_URL}",
+                    "projectBranch": "${args.REPO_BRANCH}"
+                  },
+                  "ports": [],
+                  "buildSettings": {
+                    "dockerfile": {
+                      "buildEngine": "kaniko",
+                      "useCache": false,
+                      "dockerWorkDir": "/",
+                      "dockerFilePath": "/services/bots/Dockerfile",
+                      "buildkit": {
+                        "useInternalCache": false,
+                        "internalCacheStorage": 4096
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "kind": "CombinedService",
+                "ref": "admin",
+                "spec": {
+                  "deployment": {
+                    "instances": 1,
+                    "storage": {
+                      "ephemeralStorage": {
+                        "storageSize": 1024
+                      },
+                      "shmSize": 64
+                    },
+                    "docker": {
+                      "configType": "default"
+                    }
+                  },
+                  "runtimeEnvironment": {},
+                  "runtimeFiles": {},
+                  "buildArguments": {},
+                  "buildFiles": {},
+                  "billing": {
+                    "deploymentPlan": "nf-compute-10",
+                    "buildPlan": "nf-compute-200-8"
+                  },
+                  "name": "admin",
+                  "vcsData": {
+                    "projectType": "${args.VCS_PROVIDER}",
+                    "projectUrl": "${args.REPO_URL}",
+                    "projectBranch": "${args.REPO_BRANCH}"
+                  },
+                  "ports": [
+                    {
+                      "internalPort": 8000,
+                      "protocol": "HTTP",
+                      "name": "p01",
+                      "public": true,
+                      "domains": [],
+                      "security": {
+                        "policies": [],
+                        "credentials": []
+                      },
+                      "disableNfDomain": false
+                    }
+                  ],
+                  "buildSettings": {
+                    "dockerfile": {
+                      "buildEngine": "kaniko",
+                      "useCache": false,
+                      "dockerWorkDir": "/",
+                      "dockerFilePath": "/services/admin/Dockerfile",
+                      "buildkit": {
+                        "useInternalCache": false,
+                        "internalCacheStorage": 4096
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "kind": "SecretGroup",
+                "ref": "secrets",
+                "spec": {
+                  "type": "secret",
+                  "secretType": "environment-arguments",
+                  "priority": 10,
+                  "secrets": {
+                    "variables": {
+                      "TELEGRAM_QA_BOT_TOKEN": "${args.TELEGRAM_QA_BOT_TOKEN}",
+                      "TELEGRAM_SUPPORT_BOT_TOKEN": "${args.TELEGRAM_SUPPORT_BOT_TOKEN}",
+                      "ADMIN_API_KEY": "${args.ADMIN_API_KEY}",
+                      "KB_SOURCE_PATH": "/app/data/qa_kb.md"
+                    },
+                    "files": {}
+                  },
+                  "addonDependencies": [
+                    {
+                      "addonId": "${refs.postgres.id}",
+                      "keys": [
+                        {
+                          "keyName": "POSTGRES_URI",
+                          "aliases": [
+                            "DATABASE_URL"
+                          ]
+                        },
+                        {
+                          "keyName": "EXTERNAL_POSTGRES_URI",
+                          "aliases": [
+                            "EXTERNAL_POSTGRES_URI"
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "restrictions": {
+                    "restricted": true,
+                    "nfObjects": [
+                      {
+                        "id": "${refs.bots.id}",
+                        "type": "service"
+                      },
+                      {
+                        "id": "${refs.admin.id}",
+                        "type": "service"
+                      }
+                    ],
+                    "tags": [],
+                    "tagMatchCondition": "or"
+                  },
+                  "name": "diaverse-secrets"
+                }
+              },
+              {
+                "kind": "CronJob",
+                "ref": "kb-rebuild",
+                "spec": {
+                  "name": "kb-rebuild",
+                  "billing": {
+                    "deploymentPlan": "nf-compute-10"
+                  },
+                  "deployment": {
+                    "docker": {
+                      "configType": "customCommand",
+                      "customEntrypoint": null,
+                      "customCommand": "python -m diaverse_mvp.scripts.rebuild_kb"
+                    }
+                  },
+                  "settings": {
+                    "backoffLimit": 0,
+                    "cron": {
+                      "schedule": "0 3 * * *",
+                      "suspended": false,
+                      "concurrencyPolicy": "forbid"
+                    }
+                  },
+                  "vcsData": {
+                    "projectType": "${args.VCS_PROVIDER}",
+                    "projectUrl": "${args.REPO_URL}",
+                    "projectBranch": "${args.REPO_BRANCH}"
+                  },
+                  "buildSettings": {
+                    "dockerfile": {
+                      "buildEngine": "kaniko",
+                      "useCache": false,
+                      "dockerWorkDir": "/",
+                      "dockerFilePath": "/services/bots/Dockerfile",
+                      "buildkit": {
+                        "useInternalCache": false,
+                        "internalCacheStorage": 4096
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
